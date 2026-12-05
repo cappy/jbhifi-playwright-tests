@@ -1,0 +1,58 @@
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      grep:
+        description: 'Tag to run (@smoke, @regression or empty for all)'
+        required: false
+        default: '@smoke'
+  schedule:
+    # Full regression once a week (Monday 06:17 Sydney ≈ Sunday 19:17 UTC). Kept rare on purpose:
+    # the target is a live production site.
+    - cron: '17 19 * * 0'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  static-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run format:check
+
+  e2e:
+    needs: static-checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      # push / PR → @smoke; schedule → full regression; manual → whatever was chosen
+      GREP: ${{ github.event_name == 'schedule' && '' || github.event_name == 'workflow_dispatch' && inputs.grep || '@smoke' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Run Playwright tests
+        run: npx playwright test ${GREP:+--grep "$GREP"}
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 14
