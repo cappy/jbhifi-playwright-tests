@@ -37,9 +37,6 @@ jobs:
     needs: static-checks
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    env:
-      # push / PR → @smoke; schedule → full regression; manual → whatever was chosen
-      GREP: ${{ github.event_name == 'schedule' && '' || github.event_name == 'workflow_dispatch' && inputs.grep || '@smoke' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -49,7 +46,19 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - name: Run Playwright tests
-        run: npx playwright test ${GREP:+--grep "$GREP"}
+        env:
+          EVENT: ${{ github.event_name }}
+          INPUT_GREP: ${{ inputs.grep }}
+        # push / PR → @smoke; schedule → full regression; manual → whatever was chosen (empty = all).
+        # Chosen in the shell, not in a ${{ }} expression: there '' counts as false and fell back to @smoke.
+        run: |
+          case "$EVENT" in
+            schedule) GREP='' ;;
+            workflow_dispatch) GREP="$INPUT_GREP" ;;
+            *) GREP='@smoke' ;;
+          esac
+          echo "grep: ${GREP:-<all tests>}"
+          npx playwright test ${GREP:+--grep "$GREP"}
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
