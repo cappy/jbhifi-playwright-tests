@@ -16,18 +16,15 @@ test.describe('Storefront API: cart', () => {
   });
 
   test('add → read → clear cart lifecycle', { tag: '@regression' }, async ({ storefrontApi }) => {
-    const product = await storefrontApi.getProduct(knownProducts.airpods.handle);
-    const variant = product.variants[0];
-    expect(variant, 'product has at least one variant').toBeDefined();
-    const variantId = variant?.id ?? 0;
+    const { variant } = await storefrontApi.firstAvailableVariant(knownProducts.airpods.handle);
 
-    const added = await storefrontApi.addToCart(variantId, 2);
-    expect(added[0]).toMatchObject({ variant_id: variantId, quantity: 2 });
+    const added = await storefrontApi.addToCart(variant.id, 2);
+    expect(added[0]).toMatchObject({ variant_id: variant.id, quantity: 2 });
 
     const cart = await storefrontApi.getCart();
     expect(cart.item_count).toBe(2);
-    expect(cart.total_price).toBe(product.price * 2);
-    expect(cart.items[0]?.line_price).toBe(product.price * 2);
+    expect(cart.total_price).toBe(variant.price * 2);
+    expect(cart.items[0]?.line_price).toBe(variant.price * 2);
 
     const cleared = await storefrontApi.clearCart();
     expect(cleared.item_count).toBe(0);

@@ -21,5 +21,19 @@ export const ProductSchema = z.object({
   images: z.array(z.string()),
 });
 
+/**
+ * Subset of `/products.json` (catalogue listing). Its products have a different shape from
+ * `/products/{handle}.js` (prices are strings, for one), so only what is needed to pick an
+ * in-stock product is read here; the product itself is then fetched by handle.
+ */
+export const ProductListSchema = z.object({
+  products: z.array(
+    z.object({
+      handle: z.string().min(1),
+      variants: z.array(z.object({ available: z.boolean() })),
+    }),
+  ),
+});
+
 export type Product = z.infer<typeof ProductSchema>;
 export type Variant = z.infer<typeof VariantSchema>;
