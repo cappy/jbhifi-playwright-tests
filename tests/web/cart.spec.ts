@@ -1,4 +1,5 @@
 import { test, expect } from '../../src/fixtures';
+import type { PurchasableItem } from '../../src/api/StorefrontClient';
 import { knownProducts } from '../../src/data/products';
 import { centsToDollars } from '../../src/utils/price';
 
@@ -29,12 +30,13 @@ test.describe('Cart', () => {
   );
 
   test.describe('with an item prepared via API', () => {
+    // What is actually in the cart: normally `product`, or an in-stock substitute if it is sold out.
+    let item: PurchasableItem;
+
     test.beforeEach(async ({ storefront }) => {
       // Arrange through the API instead of clicking through search → PDP → add.
-      const apiProduct = await storefront.getProduct(product.handle);
-      const variant = apiProduct.variants[0];
-      expect(variant, `${product.handle} has at least one variant`).toBeDefined();
-      await storefront.addToCart(variant?.id ?? 0, 1);
+      item = await storefront.firstAvailableVariant(product.handle);
+      await storefront.addToCart(item.variant.id, 1);
     });
 
     test(
@@ -45,7 +47,7 @@ test.describe('Cart', () => {
 
         await cartPage.open();
 
-        await expect(cartPage.lineItemTitles).toHaveText([product.title]);
+        await expect(cartPage.lineItemTitles).toHaveText([item.product.title]);
         await expect(cartPage.checkoutButton).toBeVisible();
         expect(await cartPage.getSubtotal()).toBe(centsToDollars(cart.total_price));
       },
@@ -55,12 +57,14 @@ test.describe('Cart', () => {
       'changing quantity recalculates the subtotal',
       { tag: '@regression' },
       async ({ cartPage, storefront }) => {
-        const unitPrice = centsToDollars((await storefront.getProduct(product.handle)).price);
         await cartPage.open();
 
         await cartPage.setQuantity(0, 2);
 
-        await expect(cartPage.subtotal).toHaveText(`$${(unitPrice * 2).toFixed(2)}`);
+        // Compared as a number, not as text: the site renders "$1,099.98" with a thousands separator.
+        await expect
+          .poll(() => cartPage.getSubtotal())
+          .toBe(centsToDollars(item.variant.price * 2));
         await expect(cartPage.header.cartToggle).toContainText('2');
         await expect.poll(async () => (await storefront.getCart()).item_count).toBe(2);
       },
